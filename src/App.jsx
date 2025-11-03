@@ -4,6 +4,7 @@ import Layout from "./Layout";             // includes Navbar
 import HomePage from "./pages/HomePage";
 import AuthPage from "./pages/AuthPage";
 import DoctorPage from "./pages/DoctorPage";
+import AboutPage from "./pages/AboutPage";
 import ServicesPage from "./pages/ServicesPage";
 import DashboardPage from "./pages/DashboardPage";
 
@@ -18,8 +19,8 @@ export default function App() {
         <Route index element={<HomePage />} />
         {/* <Route path="appointment" element={<AppointmentPage />} /> */}
         <Route path="doctors" element={<DoctorPage />} />
+        <Route path="about" element={<AboutPage />} />
         <Route path="services" element={<ServicesPage />} />
-        {/* <Route path="about" element={<AboutPage />} /> */}
         <Route path="/dashboard" element={<DashboardPage />} />
       </Route>
     </Routes>
