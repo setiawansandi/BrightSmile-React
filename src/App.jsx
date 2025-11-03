@@ -5,6 +5,7 @@ import HomePage from "./pages/HomePage";
 import AuthPage from "./pages/AuthPage";
 import DoctorPage from "./pages/DoctorPage";
 import ServicesPage from "./pages/ServicesPage";
+import DashboardPage from "./pages/DashboardPage";
 
 export default function App() {
   return (

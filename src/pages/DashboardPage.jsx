@@ -147,14 +147,12 @@ const DashboardPage = () => {
   if (isLoading) {
     return (
       <>
-        <Navbar />
         <div
           className={`general ${styles.dashboard}`}
           style={{ minHeight: "60vh" }}
         >
           <h1 className={styles["dash-title"]}>Loading...</h1>
         </div>
-        <Footer />
       </>
     );
   }
@@ -162,7 +160,6 @@ const DashboardPage = () => {
   if (!user) {
     return (
       <>
-        <Navbar />
         <div
           className={`general ${styles.dashboard}`}
           style={{ minHeight: "60vh" }}
@@ -174,7 +171,6 @@ const DashboardPage = () => {
             {error || "Error loading user data."}
           </div>
         </div>
-        <Footer />
       </>
     );
   }
@@ -182,8 +178,6 @@ const DashboardPage = () => {
   // --- Main JSX ---
   return (
     <>
-      <Navbar />
-
       <section className={`general ${styles.dashboard}`}>
         <h1 className={styles["dash-title"]}>
           My <span className="highlight">Dashboard</span>
@@ -344,8 +338,6 @@ const DashboardPage = () => {
           )}
         </div>
       </section>
-
-      <Footer />
     </>
   );
 };
