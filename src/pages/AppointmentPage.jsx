@@ -104,10 +104,13 @@ export default function AppointmentPage() {
         setSelectedTime(appt.time);
 
         const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-        const owns =
-          storedUser?.id && parseInt(appt.patient_id) === parseInt(storedUser.id);
-        setIsRescheduling(!!owns);
-        setIncludeApptIdParam(!!owns);
+        // Allow both patient and doctor to reschedule their related appointments
+        const ownsAppointment =
+          (storedUser?.id && parseInt(appt.patient_id) === parseInt(storedUser.id)) ||
+          (storedUser?.is_doctor && parseInt(appt.doctor_id) === parseInt(storedUser.id));
+        setIsRescheduling(true); // always enter reschedule mode when accessed via ?appointmentId
+        setIncludeApptIdParam(!!ownsAppointment);
+
       } catch (err) {
         console.error("❌ Prefill failed:", err);
       }
