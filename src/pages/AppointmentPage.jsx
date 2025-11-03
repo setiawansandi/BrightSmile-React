@@ -34,6 +34,8 @@ export default function AppointmentPage() {
   const [showDoctorList, setShowDoctorList] = useState(false);
   const [isRescheduling, setIsRescheduling] = useState(false);
   const [includeApptIdParam, setIncludeApptIdParam] = useState(false);
+  const [upcomingAppointments, setUpcomingAppointments] = useState([]);
+  const [loadingAppointments, setLoadingAppointments] = useState(true);
 
   const timeslots = ["09:00", "10:00", "11:00", "14:00", "15:00", "16:00"];
 
@@ -173,6 +175,27 @@ export default function AppointmentPage() {
     fetchAvailability();
   }, [selectedDoctor, selectedDate, appointmentIdParam, includeApptIdParam]);
 
+  // --- Fetch user's upcoming appointments ---
+  useEffect(() => {
+    const fetchUpcoming = async () => {
+      if (!isRescheduling && isLoggedIn) {
+        try {
+          setLoadingAppointments(true);
+          const appts = await getAppointmentsByUser();
+          const confirmed = appts.filter((a) => a.status_label === "confirmed");
+          setUpcomingAppointments(confirmed);
+        } catch (err) {
+          console.error("❌ Failed to fetch upcoming appointments:", err);
+        } finally {
+          setLoadingAppointments(false);
+        }
+      } else {
+        setLoadingAppointments(false);
+      }
+    };
+    fetchUpcoming();
+  }, [isLoggedIn, isRescheduling]);
+
   // --- Booking or Rescheduling handler ---
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -197,7 +220,23 @@ export default function AppointmentPage() {
           appt_date: selectedDate,
           appt_time: selectedTime,
         });
+
         alert("✅ Appointment rescheduled successfully!");
+
+        // Re-fetch updated appointments and show upcoming section
+        const refreshed = await getAppointmentsByUser();
+        const confirmed = refreshed.filter((a) => a.status_label === "confirmed");
+        setUpcomingAppointments(confirmed);
+
+        // Reset form states to exit reschedule mode
+        setIsRescheduling(false);
+        setSelectedDoctor(null);
+        setSelectedDate("");
+        setSelectedTime("09:00");
+        setIncludeApptIdParam(false);
+        
+        navigate("/appointment");
+        return;
       } else {
         await createAppointment({
           doctor_id: selectedDoctor.id,
@@ -218,6 +257,8 @@ export default function AppointmentPage() {
     }
   };
 
+  if (loadingAppointments) return null;
+
   if (!isLoggedIn) {
     return (
       <main className={styles["appointment-container"]}>
@@ -235,7 +276,99 @@ export default function AppointmentPage() {
     );
   }
 
+  // --- Show upcoming appointments section ---
+  if (upcomingAppointments.length > 0 && !isRescheduling) {
+    return (
+      <main className={styles["appointment-container"]}>
+        <h1 className={styles["main-title"]}>
+          Book an <span>Appointment</span>
+        </h1>
 
+        <section className={styles["appointments-banner"]}>
+          <div className={styles["banner-text"]}>
+            <h3>Your upcoming appointments</h3>
+            <p>
+              You have {upcomingAppointments.length} appointment
+              {upcomingAppointments.length > 1 ? "s" : ""} scheduled
+            </p>
+          </div>
+
+          {upcomingAppointments.map((appt) => {
+            // Normalize fields from backend
+            const doctorName =
+              appt.doctor_name ||
+              `${appt.first_name || ""} ${appt.last_name || ""}`.trim() ||
+              "Unknown Doctor";
+            // Use predefined doctor images based on ID
+            const doctorImage =
+              appt.avatar_url ||
+              (appt.doctor_id === 1
+                ? doc1
+                : appt.doctor_id === 2
+                ? doc2
+                : appt.doctor_id === 3
+                ? doc3
+                : appt.doctor_id === 4
+                ? doc4
+                : "/assets/images/default-avatar.png");
+
+            const dateStr = appt.appt_date || appt.date;
+            const timeStr = appt.appt_time || appt.time;
+
+            // Safely parse date/time
+            let formattedDate = "Invalid Date";
+            try {
+              if (dateStr && timeStr) {
+                const [day, month, year] = dateStr.includes("/")
+                  ? dateStr.split("/").map((v) => parseInt(v))
+                  : [null, null, null];
+                const dt = new Date(year, month - 1, day, ...timeStr.split(":"));
+                formattedDate = dt.toLocaleString("en-SG", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                });
+              }
+            } catch (e) {
+              console.warn("Date parse error:", e);
+            }
+
+            return (
+              <section
+                key={appt.appointment_id}
+                className={styles["appointment-card"]}
+              >
+                <img
+                  src={doctorImage}
+                  alt={doctorName}
+                  className={styles["doctor-pic"]}
+                />
+                <div className={styles["appointment-details"]}>
+                  <span className={styles["appointment-time"]}>
+                    {formattedDate}
+                  </span>
+                  <span className={styles["doctor-name"]}>Dr {doctorName}</span>
+                </div>
+                <Link
+                  to={`/appointment?appointmentId=${appt.appointment_id}`}
+                  className={`btn-base ${styles["btn-reschedule"]}`}
+                >
+                  Reschedule
+                </Link>
+              </section>
+            );
+          })}
+        </section>
+      </main>
+    );
+  }
+
+
+  // --- Otherwise show normal booking form ---
   return (
     <main className={styles["appointment-container"]}>
       <h1 className={styles["main-title"]}>
