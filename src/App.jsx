@@ -4,6 +4,7 @@ import Layout from "./Layout";             // includes Navbar
 import HomePage from "./pages/HomePage";
 import AuthPage from "./pages/AuthPage";
 import DoctorPage from "./pages/DoctorPage";
+import DashboardPage from "./pages/DashboardPage";
 
 export default function App() {
   return (
