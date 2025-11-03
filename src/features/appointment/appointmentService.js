@@ -1,15 +1,8 @@
 // src/features/appointment/appointmentService.js
 import axios from "axios";
 
-// --- ✅ Enforce absolute API base ---
-let base = import.meta.env.VITE_API_URL;
-if (!base || !/^https?:\/\//i.test(base)) {
-  base = "http://localhost:3000"; // fallback
-}
-const API_BASE = base.replace(/\/+$/, "");
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const API_URL = `${API_BASE}/api/appointment`;
-
-console.log("✅ appointmentService FINAL API_URL:", API_URL);
 
 // --- Common Axios instance ---
 const axiosInstance = axios.create({
@@ -32,11 +25,15 @@ export const getSchedule = async (doctorId, date, apptId) => {
     const params = new URLSearchParams({ doctor: doctorId, date });
     if (apptId) params.append("apptId", apptId);
 
-    const res = await axiosInstance.get(`/api/appointment/schedule?${params.toString()}`, {
-      headers: authHeader(),
-    });
+    const res = await axiosInstance.get(
+      `/api/appointment/schedule?${params.toString()}`,
+      {
+        headers: authHeader(),
+      }
+    );
     const data = res.data?.data;
-    if (!Array.isArray(data)) throw new Error("Unexpected schedule response format.");
+    if (!Array.isArray(data))
+      throw new Error("Unexpected schedule response format.");
     return data;
   } catch (err) {
     throw new Error(
@@ -52,7 +49,7 @@ export const getSchedule = async (doctorId, date, apptId) => {
  */
 export const getAppointmentsByUser = async () => {
   try {
-    // ✅ Decode or extract user ID from localStorage
+    // Decode or extract user ID from localStorage
     const user = JSON.parse(localStorage.getItem("user") || "{}");
     const userId = user?.id;
 
@@ -64,7 +61,8 @@ export const getAppointmentsByUser = async () => {
     });
 
     const data = res.data?.data;
-    if (!Array.isArray(data)) throw new Error("Unexpected appointments format.");
+    if (!Array.isArray(data))
+      throw new Error("Unexpected appointments format.");
     return data;
   } catch (err) {
     throw new Error(
@@ -74,7 +72,6 @@ export const getAppointmentsByUser = async () => {
     );
   }
 };
-
 
 /**
  * Book a new appointment.
@@ -87,9 +84,7 @@ export const createAppointment = async (payload) => {
     return res.data?.data;
   } catch (err) {
     throw new Error(
-      err.response?.data?.error ||
-        err.message ||
-        "Failed to book appointment."
+      err.response?.data?.error || err.message || "Failed to book appointment."
     );
   }
 };
@@ -109,5 +104,35 @@ export const updateAppointment = async (payload) => {
         err.message ||
         "Failed to reschedule appointment."
     );
+  }
+};
+
+export const updateStatus = async (appointmentId, newStatus) => {
+  console.log("AppointmentService: Attempting updating status...");
+  const token = localStorage.getItem("token");
+  try {
+    const authHeader = { headers: { Authorization: `Bearer ${token}` } };
+    const body = { appt_id: appointmentId, status: newStatus };
+    const response = await axios.put(`${API_URL}`, body, authHeader);
+
+    return response;
+  } catch (err) {
+    const message =
+      err.response?.data?.error || "Status update failed. Please try again.";
+    throw new Error(message);
+  }
+};
+
+export const fetchAppointments = async (userId) => {
+  console.log("AppointmentService: Attempting fetching appointments...");
+  const token = localStorage.getItem("token");
+  try {
+    const authHeader = { headers: { Authorization: `Bearer ${token}` } };
+    const response = await axios.get(`${API_URL}?user=${userId}`, authHeader);
+    return response;
+  } catch (err) {
+    const message =
+      err.response?.data?.error || "Status update failed. Please try again.";
+    throw new Error(message);
   }
 };
