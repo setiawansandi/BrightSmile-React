@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import styles from "../css/AppointmentPage.module.css";
 import logo from "../assets/icons/logo.svg";
 import dropdownArrow from "../assets/icons/dropdown-arrow-white.svg";
@@ -9,18 +9,12 @@ import {
   createAppointment,
   updateAppointment,
 } from "../features/appointment/appointmentService";
+import { getDoctor } from "../features/doctor/doctorService";
 
 const token = localStorage.getItem("token");
 const isLoggedIn = !!token;
 
-// ---- Doctor images (served from public) ----
-const doc1 = "/assets/images/doc1.png";
-const doc2 = "/assets/images/doc2.png";
-const doc3 = "/assets/images/doc3.png";
-const doc4 = "/assets/images/doc4.jpg";
-
 export default function AppointmentPage() {
-  const navigate = useNavigate();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const appointmentIdParam = params.get("appointmentId");
@@ -41,36 +35,16 @@ export default function AppointmentPage() {
 
   // --- Load doctor list ---
   useEffect(() => {
-    setDoctors([
-      {
-        id: 1,
-        first_name: "Nicholas",
-        last_name: "Bidasso",
-        specialization: "General Dentistry",
-        avatar_url: doc1,
-      },
-      {
-        id: 2,
-        first_name: "Isabelle",
-        last_name: "Woo",
-        specialization: "Cosmetic Dentistry",
-        avatar_url: doc2,
-      },
-      {
-        id: 3,
-        first_name: "Zhang",
-        last_name: "Jing",
-        specialization: "Orthodontics",
-        avatar_url: doc3,
-      },
-      {
-        id: 4,
-        first_name: "Amanda",
-        last_name: "See",
-        specialization: "General Dentistry",
-        avatar_url: doc4,
-      },
-    ]);
+    const fetchDoctors = async () => {
+      try {
+        const data = await getDoctor();
+        setDoctors(data);
+      } catch (err) {
+        console.error("❌ Failed to fetch doctors:", err);
+        setDoctors([]);
+      }
+    };
+    fetchDoctors();
   }, []);
 
   // --- Prefill appointment if rescheduling ---
@@ -85,13 +59,14 @@ export default function AppointmentPage() {
         );
         if (!appt) return;
 
-        const foundDoc = doctors.find((d) => d.id === appt.doctor_id);
-        if (foundDoc) setSelectedDoctor(foundDoc);
-        else {
+        const foundDoc = doctors.find((d) => d.doctor_id === appt.doctor_id);
+
+        if (foundDoc) {
+          setSelectedDoctor(foundDoc);
+        } else {
           setSelectedDoctor({
-            id: appt.doctor_id,
-            first_name: appt.doctor_name?.replace(/^Dr\.?\s*/i, "").split(" ")[0] || "",
-            last_name: appt.doctor_name?.replace(/^Dr\.?\s*/i, "").split(" ")[1] || "",
+            doctor_id: appt.doctor_id,
+            doctor_name: appt.doctor_name?.replace(/^Dr\.?\s*/i, "") || "",
             specialization: "Dental Specialist",
             avatar_url: "/assets/images/default-avatar.png",
           });
@@ -104,10 +79,14 @@ export default function AppointmentPage() {
         setSelectedTime(appt.time);
 
         const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-        const owns =
-          storedUser?.id && parseInt(appt.patient_id) === parseInt(storedUser.id);
-        setIsRescheduling(!!owns);
-        setIncludeApptIdParam(!!owns);
+        const ownsAppointment =
+          (storedUser?.id &&
+            parseInt(appt.patient_id) === parseInt(storedUser.id)) ||
+          (storedUser?.is_doctor &&
+            parseInt(appt.doctor_id) === parseInt(storedUser.id));
+
+        setIsRescheduling(true);
+        setIncludeApptIdParam(!!ownsAppointment);
       } catch (err) {
         console.error("❌ Prefill failed:", err);
       }
@@ -119,63 +98,24 @@ export default function AppointmentPage() {
   // --- Prefill doctor selection via ?doctor=ID ---
   useEffect(() => {
     const doctorId = doctorIdParam ? parseInt(doctorIdParam, 10) : null;
-    if (!doctorId || appointmentIdParam) return; // skip if rescheduling
+    if (!doctorId || appointmentIdParam) return;
 
-    // Check if doctor list is already loaded
-    const targetDoctor = doctors.find((doc) => doc.id === doctorId);
+    const targetDoctor = doctors.find((doc) => doc.doctor_id === doctorId);
     if (targetDoctor) {
       setSelectedDoctor(targetDoctor);
     } else {
-      // If doctors not yet loaded, wait for them
       const waitForDoctors = setInterval(() => {
-        const found = doctors.find((doc) => doc.id === doctorId);
+        const found = doctors.find((doc) => doc.doctor_id === doctorId);
         if (found) {
           setSelectedDoctor(found);
           clearInterval(waitForDoctors);
         }
       }, 100);
-
-      // Cleanup
       return () => clearInterval(waitForDoctors);
     }
   }, [doctorIdParam, doctors, appointmentIdParam]);
 
-
-  // --- Fetch doctor schedule (availability) ---
-  useEffect(() => {
-    const fetchAvailability = async () => {
-      if (!selectedDoctor || !selectedDate) return;
-      try {
-        const schedule = await getSchedule(
-          selectedDoctor.id,
-          selectedDate,
-          includeApptIdParam ? appointmentIdParam : null
-        );
-
-        const normalized = (schedule || [])
-          .map((d) => ({
-            slot: d.slot || "",
-            is_mine: !!d.is_mine,
-          }))
-          .filter((d) => d.slot);
-
-        const merged = {};
-        for (const d of normalized) {
-          if (!merged[d.slot]) merged[d.slot] = { slot: d.slot, is_mine: d.is_mine };
-          else merged[d.slot].is_mine = merged[d.slot].is_mine || d.is_mine;
-        }
-
-        setBookedTimes(Object.values(merged));
-      } catch (err) {
-        console.error("❌ Failed to fetch schedule:", err);
-        setBookedTimes([]);
-      }
-    };
-
-    fetchAvailability();
-  }, [selectedDoctor, selectedDate, appointmentIdParam, includeApptIdParam]);
-
-  // --- Fetch user's upcoming appointments ---
+  // --- Fetch upcoming appointments ---
   useEffect(() => {
     const fetchUpcoming = async () => {
       if (!isRescheduling && isLoggedIn) {
@@ -196,6 +136,41 @@ export default function AppointmentPage() {
     fetchUpcoming();
   }, [isLoggedIn, isRescheduling]);
 
+  // --- Fetch doctor schedule (availability) ---
+  useEffect(() => {
+    const fetchAvailability = async () => {
+      if (!selectedDoctor || !selectedDate) return;
+      try {
+        const schedule = await getSchedule(
+          selectedDoctor.doctor_id,
+          selectedDate,
+          includeApptIdParam ? appointmentIdParam : null
+        );
+
+        const normalized = (schedule || [])
+          .map((d) => ({
+            slot: d.slot || "",
+            is_mine: !!d.is_mine,
+          }))
+          .filter((d) => d.slot);
+
+        const merged = {};
+        for (const d of normalized) {
+          if (!merged[d.slot])
+            merged[d.slot] = { slot: d.slot, is_mine: d.is_mine };
+          else merged[d.slot].is_mine = merged[d.slot].is_mine || d.is_mine;
+        }
+
+        setBookedTimes(Object.values(merged));
+      } catch (err) {
+        console.error("❌ Failed to fetch schedule:", err);
+        setBookedTimes([]);
+      }
+    };
+
+    fetchAvailability();
+  }, [selectedDoctor, selectedDate, appointmentIdParam, includeApptIdParam]);
+
   // --- Booking or Rescheduling handler ---
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -209,37 +184,23 @@ export default function AppointmentPage() {
       );
 
       if (!isRescheduling && activeAppointments.length > 0) {
-        alert("❌ You already have an active appointment. Please reschedule it instead.");
+        alert(
+          "❌ You already have an active appointment. Please reschedule it instead."
+        );
         return;
       }
 
       if (isRescheduling && appointmentIdParam) {
         await updateAppointment({
           appt_id: parseInt(appointmentIdParam),
-          doctor_id: selectedDoctor.id,
+          doctor_id: selectedDoctor.doctor_id,
           appt_date: selectedDate,
           appt_time: selectedTime,
         });
-
         alert("✅ Appointment rescheduled successfully!");
-
-        // Re-fetch updated appointments and show upcoming section
-        const refreshed = await getAppointmentsByUser();
-        const confirmed = refreshed.filter((a) => a.status_label === "confirmed");
-        setUpcomingAppointments(confirmed);
-
-        // Reset form states to exit reschedule mode
-        setIsRescheduling(false);
-        setSelectedDoctor(null);
-        setSelectedDate("");
-        setSelectedTime("09:00");
-        setIncludeApptIdParam(false);
-        
-        navigate("/appointment");
-        return;
       } else {
         await createAppointment({
-          doctor_id: selectedDoctor.id,
+          doctor_id: selectedDoctor.doctor_id,
           appt_date: selectedDate,
           appt_time: selectedTime,
         });
@@ -247,7 +208,7 @@ export default function AppointmentPage() {
       }
 
       const updatedSchedule = await getSchedule(
-        selectedDoctor.id,
+        selectedDoctor.doctor_id,
         selectedDate,
         includeApptIdParam ? appointmentIdParam : null
       );
@@ -257,8 +218,7 @@ export default function AppointmentPage() {
     }
   };
 
-  if (loadingAppointments) return null;
-
+  // --- Login Required State ---
   if (!isLoggedIn) {
     return (
       <main className={styles["appointment-container"]}>
@@ -267,7 +227,10 @@ export default function AppointmentPage() {
             <h2>Login Required</h2>
             <p>Please login to book or check an appointment.</p>
             <div className={styles["gap"]}></div>
-            <Link to="/auth" className={`btn-base ${styles["btn-login-appointment"]}`}>
+            <Link
+              to="/auth"
+              className={`btn-base ${styles["btn-login-appointment"]}`}
+            >
               Login
             </Link>
           </div>
@@ -276,7 +239,7 @@ export default function AppointmentPage() {
     );
   }
 
-  // --- Show upcoming appointments section ---
+  // --- Upcoming appointments view ---
   if (upcomingAppointments.length > 0 && !isRescheduling) {
     return (
       <main className={styles["appointment-container"]}>
@@ -294,35 +257,36 @@ export default function AppointmentPage() {
           </div>
 
           {upcomingAppointments.map((appt) => {
-            // Normalize fields from backend
+            // Try to find the matching doctor
+            const doctor = doctors.find(
+              (doc) => doc.doctor_id === appt.doctor_id
+            );
+
+            // Fall back if doctor data not found
             const doctorName =
+              doctor?.doctor_name ||
               appt.doctor_name ||
               `${appt.first_name || ""} ${appt.last_name || ""}`.trim() ||
               "Unknown Doctor";
-            // Use predefined doctor images based on ID
+
             const doctorImage =
-              appt.avatar_url ||
-              (appt.doctor_id === 1
-                ? doc1
-                : appt.doctor_id === 2
-                ? doc2
-                : appt.doctor_id === 3
-                ? doc3
-                : appt.doctor_id === 4
-                ? doc4
-                : "/assets/images/default-avatar.png");
+              doctor?.avatar_url || "/assets/images/default-avatar.png";
 
             const dateStr = appt.appt_date || appt.date;
             const timeStr = appt.appt_time || appt.time;
 
-            // Safely parse date/time
             let formattedDate = "Invalid Date";
             try {
               if (dateStr && timeStr) {
                 const [day, month, year] = dateStr.includes("/")
                   ? dateStr.split("/").map((v) => parseInt(v))
                   : [null, null, null];
-                const dt = new Date(year, month - 1, day, ...timeStr.split(":"));
+                const dt = new Date(
+                  year,
+                  month - 1,
+                  day,
+                  ...timeStr.split(":")
+                );
                 formattedDate = dt.toLocaleString("en-SG", {
                   weekday: "long",
                   day: "numeric",
@@ -352,6 +316,9 @@ export default function AppointmentPage() {
                     {formattedDate}
                   </span>
                   <span className={styles["doctor-name"]}>Dr {doctorName}</span>
+                  <span className={styles["doctor-specialty"]}>
+                    {doctor?.specialization || ""}
+                  </span>
                 </div>
                 <Link
                   to={`/appointment?appointmentId=${appt.appointment_id}`}
@@ -367,8 +334,7 @@ export default function AppointmentPage() {
     );
   }
 
-
-  // --- Otherwise show normal booking form ---
+  // --- Main booking form ---
   return (
     <main className={styles["appointment-container"]}>
       <h1 className={styles["main-title"]}>
@@ -379,13 +345,16 @@ export default function AppointmentPage() {
         <div className={styles["booking-wrapper"]}>
           {/* Doctor Selector */}
           <aside
-            className={`${styles["booking-card"]} ${styles["doctor-selector"]} ${
-              selectedDoctor ? styles["has-selection"] : ""
-            }`}
+            className={`${styles["booking-card"]} ${
+              styles["doctor-selector"]
+            } ${selectedDoctor ? styles["has-selection"] : ""}`}
           >
             <div className={styles["card-header"]}>
               <h2>Select Doctor</h2>
-              <Link to="/doctors" className={`btn-base ${styles["btn-view-all"]}`}>
+              <Link
+                to="/doctors"
+                className={`btn-base ${styles["btn-view-all"]}`}
+              >
                 View All
               </Link>
             </div>
@@ -398,12 +367,15 @@ export default function AppointmentPage() {
                 {selectedDoctor ? (
                   <div className={styles["doctor-item"]}>
                     <img
-                      src={selectedDoctor.avatar_url}
-                      alt={selectedDoctor.first_name}
+                      src={
+                        selectedDoctor.avatar_url ||
+                        "/assets/images/default-avatar.png"
+                      }
+                      alt={selectedDoctor.doctor_name}
                     />
                     <div className={styles["doctor-info"]}>
                       <span className={styles["doctor-name"]}>
-                        Dr {selectedDoctor.first_name} {selectedDoctor.last_name}
+                        Dr {selectedDoctor.doctor_name}
                       </span>
                       <span className={styles["doctor-specialty"]}>
                         {selectedDoctor.specialization}
@@ -430,17 +402,17 @@ export default function AppointmentPage() {
             >
               {doctors.map((doc) => (
                 <div
-                  key={doc.id}
+                  key={doc.doctor_id}
                   className={styles["doctor-item"]}
                   onClick={() => {
                     setSelectedDoctor(doc);
                     setShowDoctorList(false);
                   }}
                 >
-                  <img src={doc.avatar_url} alt={doc.first_name} />
+                  <img src={doc.avatar_url} alt={doc.doctor_name} />
                   <div className={styles["doctor-info"]}>
                     <span className={styles["doctor-name"]}>
-                      Dr {doc.first_name} {doc.last_name}
+                      Dr {doc.doctor_name}
                     </span>
                     <span className={styles["doctor-specialty"]}>
                       {doc.specialization}
@@ -506,7 +478,10 @@ export default function AppointmentPage() {
               <Link to="/" className={styles["cancel-btn"]}>
                 Cancel
               </Link>
-              <button type="submit" className={`btn-base ${styles["btn-book"]}`}>
+              <button
+                type="submit"
+                className={`btn-base ${styles["btn-book"]}`}
+              >
                 {isRescheduling ? "Update Appointment" : "Book Appointment"}
               </button>
             </div>
