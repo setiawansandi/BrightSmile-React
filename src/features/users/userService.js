@@ -14,6 +14,6 @@ export const fetchUser = async () => {
   } catch (err) {
     const message =
       err.response?.data?.error || err.message || "Failed to load user data.";
-    setError(message);
+    return message;
   }
 };

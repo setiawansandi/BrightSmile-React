@@ -199,12 +199,6 @@
     box-sizing: border-box; /* Important for padding */
 }
 
-/* Remove the default date picker icon */
-.date-input-wrapper input::-webkit-calendar-picker-indicator {
-    display: none;
-    -webkit-appearance: none;
-}
-
 .date-input-wrapper text {
     font-size: var(--size-0);
     color: black;
@@ -542,6 +536,10 @@
     display: flex;
     align-items: center;
     gap: 22px;
+}
+
+.appointment-card:not(:last-child) {
+  margin-bottom: 20px;
 }
 
 .appointment-card .doctor-pic {
